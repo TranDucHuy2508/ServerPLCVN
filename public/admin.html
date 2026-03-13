@@ -1,0 +1,606 @@
+﻿<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PLCVN SERVER</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin-assets/admin.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo-wrap">
+          <img class="brand-logo" src="/admin-assets/Logo.png" alt="Installer Logo" />
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">PLCVN Server</div>
+          <div class="brand-sub">Admin Console</div>
+        </div>
+        <button id="btnToggleSidebar" class="sidebar-toggle" title="Ẩn/hiện menu">☰</button>
+      </div>
+
+      <nav class="menu">
+        <button class="menu-btn active" data-tab="dashboard"><span class="nav-ico">📊</span> Tổng quan</button>
+        <button class="menu-btn" data-tab="software"><span class="nav-ico">💿</span> Phần mềm & phiên bản</button>
+        <button class="menu-btn" data-tab="users"><span class="nav-ico">👥</span> Người dùng & quyền tải</button>
+        <button class="menu-btn" data-tab="workflow"><span class="nav-ico">✅</span> Duyệt tải</button>
+        <button class="menu-btn" data-tab="maintenance"><span class="nav-ico">🕒</span> Bảo trì</button>
+        <button class="menu-btn" data-tab="departments"><span class="nav-ico">🏢</span> Phòng ban</button>
+        <button class="menu-btn" data-tab="audit"><span class="nav-ico">📝</span> Audit log</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="btnRefresh" class="ghost">🔄 Làm mới dữ liệu</button>
+        <button id="btnScan" class="ghost">🔍 Scan installers</button>
+      </div>
+    </aside>
+
+    <main class="content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">Tổng quan</h1>
+          <div id="statusLine" class="status-line">Sẵn sàng</div>
+        </div>
+        <div class="topbar-right">
+          <button id="btnOpenCategoryModal" class="action topbar-category-btn">🗂️ Danh mục</button>
+          <button id="btnOpenAddSoftware" class="primary topbar-add-btn">✚ Thêm phần mềm</button>
+          <div id="softwareToolbar" class="software-toolbar">
+            <select id="softwareCategoryFilter" class="quick-filter">
+              <option value="all">Tất cả danh mục</option>
+            </select>
+            <input id="softwareSearchInput" class="quick-search" type="text" placeholder="Tìm nhanh phần mềm..." />
+            <button id="btnAdvancedSearch" class="action">Tìm nâng cao</button>
+          </div>
+          <div id="currentUserBox" class="current-user-box">
+            <div id="currentUserAvatar" class="current-user-avatar">AD</div>
+            <div class="current-user-meta">
+              <div id="currentUserName" class="current-user-name">Chưa đăng nhập</div>
+              <div id="currentUserRole" class="current-user-role">-</div>
+            </div>
+            <button id="btnChangePassword" class="action">Đổi mật khẩu</button>
+            <button id="btnLogout" class="action action-danger">Đăng xuất</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="tab active" id="tab-dashboard">
+        <div class="dashboard-bento">
+          <div class="panel dashboard-hero">
+            <div class="hero-left">
+              <h2>Trung tâm điều phối Installer Server</h2>
+              <p>Theo dõi tải phần mềm, tình trạng user và kho bộ cài theo thời gian thực.</p>
+              <div class="hero-badges">
+                <span class="hero-badge">📦 Quản lý phiên bản</span>
+                <span class="hero-badge">🛡️ Phân quyền tải</span>
+                <span class="hero-badge">📝 Audit log</span>
+              </div>
+            </div>
+            <div id="dashboardMiniStats" class="hero-right"></div>
+          </div>
+
+          <div class="panel">
+            <h2>📊 Chỉ số hệ thống</h2>
+            <div class="stats-grid" id="statsGrid"></div>
+          </div>
+
+          <div class="panel">
+            <h2>📈 Tình hình tải hôm nay</h2>
+            <div id="downloadHealth" class="download-health"></div>
+          </div>
+
+          <div class="panel">
+            <h2>💡 Đề xuất tối ưu vận hành</h2>
+            <ul class="ideas-list">
+              <li>Phê duyệt yêu cầu tải theo workflow (request/approve).</li>
+              <li>Lập lịch bảo trì: khóa tải ngoài giờ làm việc.</li>
+              <li>Tự động kiểm tra checksum khi upload bộ cài mới.</li>
+              <li>Chính sách theo phòng ban: cấp quyền theo nhóm user.</li>
+              <li>Cảnh báo khi gần vượt giới hạn tải theo ngày.</li>
+              <li>Lưu lịch sử thay đổi quyền (audit trail đầy đủ).</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-software">
+        <div class="panel software-inner-nav">
+          <div class="inline-tools">
+            <button class="action software-subtab-btn active" data-software-subtab="list">💿 Danh sách phần mềm</button>
+            <button class="action software-subtab-btn" data-software-subtab="storage">🗂️ Kho bộ cài</button>
+          </div>
+        </div>
+
+        <div class="software-subtab-panel active" id="software-subtab-list">
+          <div class="panel software-cards-panel">
+            <h2>💿 Danh sách phần mềm</h2>
+            <div id="softwareCardsWrap" class="software-cards-wrap"></div>
+          </div>
+        </div>
+
+        <div class="software-subtab-panel" id="software-subtab-storage">
+          <div id="filesSummaryStrip" class="files-summary-strip"></div>
+
+          <div class="files-layout">
+            <div class="panel files-panel files-left-panel">
+              <h2>📂 Quản lý thư mục software</h2>
+              <form id="folderForm" class="form-grid">
+                <label>Tạo thư mục mới (ví dụ: tools/db hoặc office)</label>
+                <input id="folderPathInput" placeholder="tools/db" />
+                <button type="submit" class="primary">Tạo thư mục</button>
+              </form>
+            <div class="panel-sub" style="margin-top: 10px;">Danh sách thư mục</div>
+            <div id="foldersQuickList" class="folder-chip-list"></div>
+            <div id="foldersBox" class="table-wrap"></div>
+          </div>
+
+            <div class="panel files-panel files-right-panel">
+              <h2>📤 Upload bộ cài</h2>
+              <form id="uploadForm" class="form-grid">
+                <label>File installer (có thể chọn nhiều file)</label>
+                <input id="uploadInstallersInput" type="file" name="installers" multiple required />
+
+                <label>Thư mục lưu bộ cài</label>
+                <select id="uploadFolderSelect" name="folder"></select>
+
+                <label>Tên hiển thị (optional)</label>
+                <input type="text" name="name" placeholder="VD: Node.js LTS" />
+
+                <label>Danh mục (optional)</label>
+                <input type="text" name="category" placeholder="VD: Phát triển" />
+
+                <label>Checksum SHA256 kỳ vọng (optional)</label>
+                <input type="text" name="expected_checksum" placeholder="d2c7... (64 ký tự hex)" />
+
+                <button type="submit" class="primary">Upload</button>
+              </form>
+              <div id="uploadProgressWrap" class="upload-progress hidden">
+                <div class="upload-progress-head">
+                  <span>Tiến trình upload</span>
+                  <b id="uploadProgressText">0%</b>
+                </div>
+                <div class="upload-progress-track">
+                  <div id="uploadProgressBar" class="upload-progress-bar" style="width:0%"></div>
+                </div>
+              </div>
+              <p id="uploadMsg" class="status-line"></p>
+            </div>
+          </div>
+
+          <div class="panel full-width files-table-panel">
+            <div class="panel-header-row">
+              <h2>📁 Danh sách file trong installers/</h2>
+              <div class="inline-tools">
+                <input id="filesSearchInput" type="text" placeholder="Tìm theo tên file hoặc đường dẫn..." />
+                <label class="inline-check">
+                  <input id="filesRecursiveToggle" type="checkbox" checked />
+                  <span>Quét cả thư mục con</span>
+                </label>
+              </div>
+            </div>
+            <div class="panel-sub">Thư mục đang xem: <span id="currentFolderLabel">(root)</span></div>
+            <div id="filesBox" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <div id="softwareDetailModal" class="modal hidden">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h3>🧾 Chi tiết phần mềm</h3>
+            <button id="btnCloseSoftwareDetail" class="action">Đóng</button>
+          </div>
+          <form id="softwareForm" class="form-grid">
+            <input type="hidden" id="swId" />
+            <label>Tên phần mềm</label>
+            <input id="swName" required />
+            <label>Phiên bản đề xuất</label>
+            <input id="swVersion" placeholder="latest" />
+            <label>Dung lượng ước tính (MB, tự tính)</label>
+            <input id="swSizeMb" type="number" min="0" value="0" readonly />
+            <label>Danh mục</label>
+            <input id="swCategory" />
+            <label>Icon phần mềm</label>
+            <div class="icon-editor">
+              <img id="swIconPreview" class="icon-preview" alt="icon preview" />
+              <div class="icon-editor-fields">
+                <input id="swIcon" placeholder="assets/icons/chrome.png hoặc https://..." />
+                <input id="swIconFile" type="file" accept="image/*" />
+              </div>
+            </div>
+            <label>File cài chính</label>
+            <input id="swFileName" placeholder="example.exe" />
+            <label>Loại file</label>
+            <input id="swFileType" placeholder="exe" />
+            <label>Loại cài đặt</label>
+            <select id="swInstallType">
+              <option value="exe">exe</option>
+              <option value="msi">msi</option>
+              <option value="zip">zip</option>
+            </select>
+            <label>Nơi lưu trữ</label>
+            <select id="swStorageProvider">
+              <option value="local">local</option>
+              <option value="onedrive">onedrive</option>
+              <option value="url">url</option>
+            </select>
+            <label>Storage path</label>
+            <input id="swStoragePath" placeholder="installers/setup.exe" />
+            <label>Storage url</label>
+            <input id="swStorageUrl" placeholder="https://..." />
+            <label>Giới hạn tải tổng/ngày</label>
+            <input id="swLimitGlobal" type="number" min="0" value="0" />
+            <label>Giới hạn tải user/ngày</label>
+            <input id="swLimitUser" type="number" min="0" value="0" />
+            <label>Vendor</label>
+            <input id="swVendor" />
+            <label>Homepage</label>
+            <input id="swHomepage" />
+            <label>Mô tả</label>
+            <textarea id="swDescription" rows="2"></textarea>
+            <label>RAM đề xuất (GB)</label>
+            <input id="swRecRam" type="number" min="0" value="0" />
+            <label>Disk đề xuất (GB)</label>
+            <input id="swRecDisk" type="number" min="0" value="0" />
+            <label>CPU core đề xuất</label>
+            <input id="swRecCpu" type="number" min="0" value="0" />
+            <label>Ghi chú cấu hình</label>
+            <textarea id="swRecNote" rows="2"></textarea>
+            <label>Silent command</label>
+            <textarea id="swSilent" rows="2"></textarea>
+            <label>Yêu cầu quyền admin</label>
+            <select id="swRequiresAdmin">
+              <option value="true">Có</option>
+              <option value="false">Không</option>
+            </select>
+            <label>Yêu cầu phê duyệt tải</label>
+            <select id="swRequiresApproval">
+              <option value="false">Không</option>
+              <option value="true">Có</option>
+            </select>
+            <div class="form-actions">
+              <button type="submit" class="primary">Lưu</button>
+              <button type="button" id="btnDeleteSoftware" class="danger">Xóa</button>
+            </div>
+          </form>
+          <div class="panel-sub" style="margin-top: 10px;">Phiên bản phần mềm</div>
+          <div id="versionsBox" class="table-wrap"></div>
+          <form id="versionForm" class="form-grid compact" style="margin-top:10px;">
+            <label>Version</label>
+            <input id="verVersion" required />
+            <label>File name</label>
+            <input id="verFileName" placeholder="setup-v1.exe" />
+            <label>Install type</label>
+            <select id="verInstallType">
+              <option value="exe">exe</option>
+              <option value="msi">msi</option>
+              <option value="zip">zip</option>
+            </select>
+            <label>Nơi lưu trữ phiên bản</label>
+            <select id="verStorageProvider">
+              <option value="local">local</option>
+              <option value="onedrive">onedrive</option>
+              <option value="url">url</option>
+            </select>
+            <label>Storage path</label>
+            <input id="verStoragePath" placeholder="installers/setup-v1.exe" />
+            <label>Storage url</label>
+            <input id="verStorageUrl" placeholder="https://..." />
+            <label>Release date</label>
+            <input id="verReleaseDate" type="date" />
+            <label>Ghi chú</label>
+            <textarea id="verNotes" rows="2"></textarea>
+            <button type="submit" class="primary">Thêm phiên bản</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="softwareAddModal" class="modal hidden">
+        <div class="modal-card modal-small">
+          <div class="modal-header">
+            <h3>➕ Thêm phần mềm</h3>
+            <button id="btnCloseAddSoftware" class="action">Đóng</button>
+          </div>
+          <form id="addSoftwareForm" class="form-grid">
+            <label>Tên phần mềm</label>
+            <input id="addSwName" required />
+            <label>Phiên bản mới nhất</label>
+            <input id="addSwVersion" value="latest" />
+            <label>Dung lượng (MB, tự tính theo file)</label>
+            <input id="addSwSizeMb" type="number" min="0" value="0" readonly />
+            <label>Danh mục</label>
+            <select id="addSwCategory"></select>
+            <label>Icon phần mềm</label>
+            <div class="icon-editor">
+              <img id="addSwIconPreview" class="icon-preview" alt="icon preview" />
+              <div class="icon-editor-fields">
+                <input id="addSwIcon" placeholder="assets/icons/chrome.png hoặc https://..." />
+                <input id="addSwIconFile" type="file" accept="image/*" />
+              </div>
+            </div>
+            <label>File chính</label>
+            <input id="addSwFileName" placeholder="setup.exe" />
+            <label>Tải file từ máy của bạn (optional, có thể chọn nhiều file)</label>
+            <input id="addSwSourceFile" type="file" multiple />
+            <div class="panel-sub">Nếu không chọn file, hệ thống chỉ tạo thư mục lưu trữ. Bạn có thể tự copy bộ cài vào server sau.</div>
+            <label>Loại cài đặt</label>
+            <select id="addSwInstallType">
+              <option value="exe">exe</option>
+              <option value="msi">msi</option>
+              <option value="zip">zip</option>
+            </select>
+            <label>Nơi lưu trữ</label>
+            <select id="addSwStorageProvider">
+              <option value="local">local</option>
+              <option value="onedrive">onedrive</option>
+              <option value="url">url</option>
+            </select>
+            <label>Storage url (nếu cloud/url)</label>
+            <input id="addSwStorageUrl" placeholder="https://..." />
+            <label>Yêu cầu phê duyệt tải</label>
+            <select id="addSwRequiresApproval">
+              <option value="false">Không</option>
+              <option value="true">Có</option>
+            </select>
+            <div id="addSwUploadProgressWrap" class="upload-progress hidden">
+              <div class="upload-progress-head">
+                <span>Tiến trình tải lên</span>
+                <b id="addSwUploadProgressText">0%</b>
+              </div>
+              <div class="upload-progress-track">
+                <div id="addSwUploadProgressBar" class="upload-progress-bar" style="width:0%"></div>
+              </div>
+            </div>
+            <button type="submit" class="primary">Tạo phần mềm</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="categoryModal" class="modal hidden">
+        <div class="modal-card modal-small">
+          <div class="modal-header">
+            <h3>🗂️ Quản lý danh mục</h3>
+            <button id="btnCloseCategoryModal" class="action">Đóng</button>
+          </div>
+          <form id="categoryForm" class="form-grid">
+            <label>Tên danh mục mới</label>
+            <div class="inline-tools">
+              <input id="categoryNameInput" placeholder="Ví dụ: Công cụ PLC" />
+              <button type="submit" class="primary">Thêm danh mục</button>
+            </div>
+          </form>
+          <div class="panel-sub" style="margin-top: 10px;">Danh sách danh mục (bấm xóa để gộp phần mềm về "Khác")</div>
+          <div id="categoryListBox" class="table-wrap"></div>
+        </div>
+      </div>
+
+      <section class="tab" id="tab-users">
+        <div id="usersSummaryStrip" class="users-summary-strip"></div>
+
+        <div class="grid-2">
+          <div class="panel users-panel users-list-panel">
+          <div class="panel-header-row">
+            <h2>👥 Danh sách người dùng</h2>
+            <div class="inline-tools">
+              <input id="usersSearchInput" type="text" placeholder="Tìm username/họ tên..." />
+              <select id="usersStatusFilter">
+                <option value="all">Tất cả trạng thái</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="locked">Bị khóa</option>
+              </select>
+              <button id="btnNewUser" class="primary">Tạo user</button>
+            </div>
+          </div>
+            <div class="panel-sub">Chọn một người dùng để xem thông tin và cấu hình phân quyền tải phần mềm.</div>
+            <div id="usersTableWrap" class="table-wrap"></div>
+          </div>
+
+          <div class="panel users-panel users-form-panel">
+            <h2>🪪 Thông tin người dùng</h2>
+            <form id="userForm" class="form-grid">
+              <input type="hidden" id="userId" />
+
+              <label>Username</label>
+              <input id="userUsername" required />
+
+              <label>Họ tên</label>
+              <input id="userFullName" />
+
+              <label>Ảnh đại diện</label>
+              <div class="icon-editor user-avatar-editor">
+                <img id="userAvatarPreview" class="icon-preview user-avatar-preview" alt="avatar preview" />
+                <div class="icon-editor-fields">
+                  <input id="userAvatarUrl" placeholder="/admin-assets/avatars/user.png hoặc https://..." />
+                  <input id="userAvatarFile" type="file" accept="image/*" />
+                </div>
+              </div>
+
+              <label>Role</label>
+              <select id="userRole"></select>
+
+              <label>Kích hoạt</label>
+              <select id="userActive">
+                <option value="true">Có</option>
+                <option value="false">Không</option>
+              </select>
+
+              <label>Mật khẩu (để trống nếu không đổi khi sửa)</label>
+              <input id="userPassword" type="password" />
+
+              <div class="form-actions">
+                <button type="submit" class="primary">Lưu user</button>
+                <button type="button" id="btnDeleteUser" class="danger">Xóa tài khoản</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="panel users-permission-panel">
+          <h2>🛡️ Phân quyền phần mềm cho user</h2>
+          <div class="panel-sub">Mỗi dòng có thể cấu hình quyền xem, quyền tải và giới hạn tải/ngày riêng cho user.</div>
+          <div id="permissionsBox" class="table-wrap"></div>
+          <div class="form-actions inline">
+            <button id="btnSavePermissions" class="primary">Lưu phân quyền</button>
+          </div>
+        </div>
+
+        <div class="panel users-token-panel">
+          <div class="panel-header-row">
+            <h2>🔐 Quản lý token đăng nhập</h2>
+            <div class="inline-tools">
+              <select id="tokenStatusFilter">
+                <option value="active">Đang hiệu lực</option>
+                <option value="revoked">Đã block</option>
+                <option value="expired">Đã hết hạn</option>
+                <option value="all">Tất cả</option>
+              </select>
+              <input id="tokenUsernameFilter" type="text" placeholder="Lọc theo username..." />
+              <button id="btnReloadTokens" class="action">Làm mới</button>
+            </div>
+          </div>
+          <div class="panel-sub">Hiển thị thời gian còn lại của access token và cho phép block ngay lập tức.</div>
+          <div id="tokenSessionsBox" class="table-wrap token-table-wrap"></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-workflow">
+        <div class="panel full-width">
+          <div class="panel-header-row">
+            <h2>✅ Workflow phê duyệt tải</h2>
+            <div class="inline-tools">
+              <select id="workflowStatusFilter">
+                <option value="">Tất cả trạng thái</option>
+                <option value="PENDING">PENDING</option>
+                <option value="APPROVED">APPROVED</option>
+                <option value="REJECTED">REJECTED</option>
+              </select>
+              <button id="btnReloadWorkflow" class="action">Làm mới</button>
+            </div>
+          </div>
+          <div id="downloadRequestsBox" class="table-wrap"></div>
+        </div>
+
+        <div class="panel full-width">
+          <h2>🚨 Cảnh báo giới hạn tải</h2>
+          <div id="limitAlertsBox" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-maintenance">
+        <div class="grid-2">
+          <div class="panel">
+            <h2>🕒 Tạo lịch bảo trì</h2>
+            <form id="maintenanceForm" class="form-grid">
+              <label>Tên lịch</label>
+              <input id="mtName" placeholder="VD: Bảo trì đêm" required />
+              <label>Ngày áp dụng (0-6, cách nhau dấu phẩy)</label>
+              <input id="mtDays" value="0,1,2,3,4,5,6" />
+              <label>Bắt đầu (phút từ 00:00)</label>
+              <input id="mtStartMinute" type="number" min="0" max="1439" value="1320" />
+              <label>Kết thúc (phút từ 00:00)</label>
+              <input id="mtEndMinute" type="number" min="0" max="1439" value="300" />
+              <button type="submit" class="primary">Tạo lịch</button>
+            </form>
+          </div>
+          <div class="panel">
+            <h2>📅 Danh sách lịch bảo trì</h2>
+            <div id="maintenanceBox" class="table-wrap"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-departments">
+        <div class="grid-2">
+          <div class="panel">
+            <h2>🏢 Phòng ban</h2>
+            <form id="departmentForm" class="form-grid">
+              <label>Mã phòng ban</label>
+              <input id="depCodeInput" placeholder="IT" required />
+              <label>Tên phòng ban</label>
+              <input id="depNameInput" placeholder="Phòng CNTT" required />
+              <button type="submit" class="primary">Tạo phòng ban</button>
+            </form>
+            <div class="panel-sub" style="margin-top: 10px;">Danh sách phòng ban</div>
+            <div id="departmentsBox" class="table-wrap"></div>
+          </div>
+          <div class="panel">
+            <h2>🛡️ Policy phần mềm theo phòng ban</h2>
+            <div class="panel-sub">Áp dụng quyền View/Download/Limit/Require approval cho phòng ban đang chọn.</div>
+            <div id="departmentPoliciesBox" class="table-wrap"></div>
+            <div class="form-actions inline">
+              <button id="btnSaveDepartmentPolicies" class="primary">Lưu policy phòng ban</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel full-width">
+          <h2>👤 Gán phòng ban cho user</h2>
+          <div class="inline-tools">
+            <select id="userDepartmentUserSelect"></select>
+            <button id="btnSaveUserDepartments" class="primary">Lưu gán phòng ban</button>
+          </div>
+          <div id="userDepartmentsBox" class="table-wrap" style="margin-top: 10px;"></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-audit">
+        <div class="panel full-width">
+          <div class="panel-header-row">
+            <h2>📝 Audit thay đổi quyền</h2>
+            <button id="btnReloadAudit" class="action">Làm mới</button>
+          </div>
+          <div id="permissionAuditBox" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <div id="changePasswordModal" class="modal hidden">
+        <div class="modal-card modal-small">
+          <div class="modal-header">
+            <h3>🔐 Đổi mật khẩu</h3>
+            <button id="btnCloseChangePassword" class="action">Đóng</button>
+          </div>
+          <form id="changePasswordForm" class="form-grid">
+            <label>Mật khẩu hiện tại</label>
+            <input id="currentPasswordInput" type="password" required />
+            <label>Mật khẩu mới</label>
+            <input id="newPasswordInput" type="password" minlength="6" required />
+            <label>Xác nhận mật khẩu mới</label>
+            <input id="confirmPasswordInput" type="password" minlength="6" required />
+            <div class="form-actions">
+              <button type="submit" class="primary">Cập nhật mật khẩu</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div id="tokenValueModal" class="modal hidden">
+        <div class="modal-card modal-small">
+          <div class="modal-header">
+            <h3 id="tokenValueTitle">Giá trị token</h3>
+            <button id="btnCloseTokenValueModal" class="action">Đóng</button>
+          </div>
+          <div class="form-grid">
+            <label>Giá trị</label>
+            <textarea id="tokenValueText" rows="4" readonly></textarea>
+            <div class="form-actions">
+              <button id="btnCopyTokenValue" type="button" class="primary">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="app-footer">
+    <div class="app-footer-left">Installer Server Admin</div>
+    <div class="app-footer-right">© 2026 Smart Install</div>
+  </footer>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/admin-assets/admin.js"></script>
+</body>
+</html>

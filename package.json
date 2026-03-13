@@ -1,0 +1,27 @@
+{
+  "name": "installer-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone server for Desktop Installer Manager",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "scan": "node -e \"fetch('http://localhost:5050/api/software/scan',{method:'POST'}).then(r=>r.json()).then(console.log)\"",
+    "lint": "eslint \"src/**/*.js\" \"public/**/*.js\" \"test/**/*.js\"",
+    "format": "prettier --write \"src/**/*.js\" \"public/**/*.js\" \"db/**/*.sql\" \"docs/**/*.md\"",
+    "test": "node test/run-smoke.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.5",
+    "dotenv": "^17.3.1",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "mssql": "^12.2.0",
+    "multer": "^2.0.2"
+  },
+  "devDependencies": {
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3"
+  }
+}

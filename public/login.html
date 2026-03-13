@@ -1,0 +1,54 @@
+﻿<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Đăng nhập quản trị - Installer Server</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/admin-assets/login.css" />
+</head>
+<body>
+  <main class="login-stage">
+    <section class="login-card-wrap">
+      <div class="login-logo-badge">
+        <img src="/admin-assets/Logo.png" alt="Logo PLCVN" class="login-logo" />
+      </div>
+
+      <div class="login-card">
+        <form id="loginForm" class="login-form" autocomplete="on">
+          <div class="field-row">
+            <span class="field-icon">👤</span>
+            <input id="username" name="username" placeholder="Tên đăng nhập" autocomplete="username" required />
+          </div>
+
+          <div class="field-row">
+            <span class="field-icon">🔒</span>
+            <input id="password" name="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" required />
+            <button id="btnTogglePassword" type="button" class="field-action" title="Ẩn/hiện mật khẩu">👁️</button>
+          </div>
+
+          <div class="form-meta">
+            <label class="remember-check">
+              <input id="rememberLogin" type="checkbox" />
+              <span>Ghi nhớ đăng nhập</span>
+            </label>
+            <button id="btnForgotPassword" type="button" class="forgot-link">Quên mật khẩu?</button>
+          </div>
+
+          <button type="submit" class="btn-login">Đăng nhập</button>
+
+          <p id="loginStatus" class="login-status">Nhập thông tin để đăng nhập.</p>
+
+          <p class="signup-line">Chưa có tài khoản? <span>Liên hệ quản trị viên</span></p>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/admin-assets/login.js"></script>
+</body>
+</html>

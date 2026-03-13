@@ -1,0 +1,39 @@
+[
+  {
+    "id": "chrome",
+    "name": "Chrome",
+    "version": "latest",
+    "download_url": "",
+    "install_type": "exe",
+    "silent_install_command": "\"{file}\" /S",
+    "checksum": {
+      "algorithm": "sha256",
+      "value": "8d20f292325ba34b3f3ac56ef734cda0f824bde2bb8980c6510718bfad451533"
+    },
+    "category": "Trình duyệt",
+    "icon": "/admin-assets/icons/google-chrome-icon-february-2022-svg-1773311839416.png",
+    "architecture": "x64",
+    "file_name": "trinh-duyet/chrome/ChromeSetup.exe",
+    "estimated_size_mb": 11,
+    "requires_admin": false,
+    "requires_approval": true,
+    "dependencies": [],
+    "detection_keywords": [],
+    "download_limit_per_day": 0,
+    "per_user_daily_limit": 0,
+    "file_type": "exe",
+    "storage_provider": "local",
+    "storage_url": "",
+    "storage_path": "installers/trinh-duyet/chrome",
+    "description": "",
+    "vendor": "",
+    "homepage": "",
+    "recommendation": {
+      "min_ram_gb": 0,
+      "min_disk_gb": 0,
+      "min_cpu_cores": 0,
+      "note": ""
+    },
+    "versions": []
+  }
+]
