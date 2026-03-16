@@ -32,6 +32,24 @@ function parsePositiveInt(value, fieldName) {
   return Math.floor(parsed);
 }
 
+function optionalPercent(value, fieldName, fallback = 50) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    throw new ValidationError(`${fieldName} invalid`, { field: fieldName });
+  }
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function optionalZoom(value, fieldName, fallback = 1.35) {
+  if (value === undefined || value === null || value === '') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) {
+    throw new ValidationError(`${fieldName} invalid`, { field: fieldName });
+  }
+  return Math.max(0.6, Math.min(2.4, Number(n.toFixed(2))));
+}
+
 function validateLoginBody(body) {
   return {
     username: requireNonEmptyString(body?.username, 'username', 120),
@@ -45,6 +63,9 @@ function validateCreateUserBody(body) {
     password: requireNonEmptyString(body?.password, 'password', 300),
     fullName: optionalString(body?.fullName, 'fullName', 200),
     avatarUrl: optionalString(body?.avatarUrl, 'avatarUrl', 500),
+    avatarPosX: optionalPercent(body?.avatarPosX, 'avatarPosX', 50),
+    avatarPosY: optionalPercent(body?.avatarPosY, 'avatarPosY', 50),
+    avatarZoom: optionalZoom(body?.avatarZoom, 'avatarZoom', 1.35),
     roleCode: requireNonEmptyString(body?.roleCode, 'roleCode', 50),
     isActive: body?.isActive !== false
   };
@@ -59,6 +80,9 @@ function validateUpdateUserBody(body) {
   return {
     fullName: optionalString(body?.fullName, 'fullName', 200),
     avatarUrl: optionalString(body?.avatarUrl, 'avatarUrl', 500),
+    avatarPosX: optionalPercent(body?.avatarPosX, 'avatarPosX', 50),
+    avatarPosY: optionalPercent(body?.avatarPosY, 'avatarPosY', 50),
+    avatarZoom: optionalZoom(body?.avatarZoom, 'avatarZoom', 1.35),
     roleCode,
     isActive: body?.isActive !== false,
     password

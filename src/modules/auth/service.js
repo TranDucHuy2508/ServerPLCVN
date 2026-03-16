@@ -20,7 +20,7 @@ function createAuthService({ sql, getPool }) {
       .request()
       .input('username', sql.NVarChar(100), username)
       .query(`
-      SELECT u.UserId, u.Username, u.PasswordHash, u.FullName, u.AvatarUrl, u.IsActive,
+      SELECT u.UserId, u.Username, u.PasswordHash, u.FullName, u.AvatarUrl, u.AvatarPosX, u.AvatarPosY, u.AvatarZoom, u.IsActive,
              r.RoleCode, r.RoleName
       FROM Users u
       JOIN Roles r ON r.RoleId = u.RoleId
@@ -44,7 +44,7 @@ function createAuthService({ sql, getPool }) {
       .request()
       .input('userId', sql.Int, userId)
       .query(`
-      SELECT u.UserId, u.Username, u.PasswordHash, u.FullName, u.AvatarUrl, u.IsActive,
+      SELECT u.UserId, u.Username, u.PasswordHash, u.FullName, u.AvatarUrl, u.AvatarPosX, u.AvatarPosY, u.AvatarZoom, u.IsActive,
              r.RoleCode, r.RoleName
       FROM Users u
       JOIN Roles r ON r.RoleId = u.RoleId

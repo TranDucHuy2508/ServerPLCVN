@@ -411,10 +411,23 @@
 
               <label>Ảnh đại diện</label>
               <div class="icon-editor user-avatar-editor">
-                <img id="userAvatarPreview" class="icon-preview user-avatar-preview" alt="avatar preview" />
+                <div class="user-avatar-frame">
+                  <img id="userAvatarPreview" class="icon-preview user-avatar-preview" alt="avatar preview" />
+                </div>
                 <div class="icon-editor-fields">
                   <input id="userAvatarUrl" placeholder="/admin-assets/avatars/user.png hoặc https://..." />
                   <input id="userAvatarFile" type="file" accept="image/*" />
+                  <div class="avatar-frame-controls">
+                    <div class="avatar-drag-hint">Kéo trực tiếp ảnh trong khung để căn vị trí (giống Facebook/Zalo).</div>
+                    <div class="inline-tools">
+                      <button id="btnAvatarZoomOut" class="action" type="button">➖ Zoom</button>
+                      <button id="btnAvatarZoomIn" class="action" type="button">➕ Zoom</button>
+                      <button id="btnResetAvatarPosition" class="action" type="button">Căn giữa ảnh</button>
+                    </div>
+                  </div>
+                  <input type="hidden" id="userAvatarPosX" value="50" />
+                  <input type="hidden" id="userAvatarPosY" value="50" />
+                  <input type="hidden" id="userAvatarZoom" value="1.35" />
                 </div>
               </div>
 
@@ -486,6 +499,33 @@
         <div class="panel full-width">
           <h2>🚨 Cảnh báo giới hạn tải</h2>
           <div id="limitAlertsBox" class="table-wrap"></div>
+        </div>
+
+        <div class="panel full-width">
+          <div class="panel-header-row">
+            <h2>🔗 Link tải tạm & QR</h2>
+            <div class="inline-tools">
+              <select id="shareStatusFilter">
+                <option value="active">Đang hiệu lực</option>
+                <option value="expired">Hết hạn/đã dùng hết</option>
+                <option value="revoked">Đã thu hồi</option>
+                <option value="all">Tất cả</option>
+              </select>
+              <button id="btnReloadShareLinks" class="action">Làm mới</button>
+            </div>
+          </div>
+          <form id="shareLinkForm" class="form-grid" style="margin-bottom:10px;">
+            <label>Phần mềm</label>
+            <select id="shareSoftwareId"></select>
+            <label>TTL (phút)</label>
+            <input id="shareExpiresMinutes" type="number" min="1" max="43200" value="120" />
+            <label>Số lượt tải tối đa</label>
+            <input id="shareMaxDownloads" type="number" min="1" max="1000" value="1" />
+            <label>Ghi chú (optional)</label>
+            <input id="shareNote" placeholder="Ví dụ: gửi cho kỹ thuật hiện trường" />
+            <button type="submit" class="primary">Tạo link tạm</button>
+          </form>
+          <div id="shareLinksBox" class="table-wrap"></div>
         </div>
       </section>
 
@@ -587,6 +627,27 @@
             <textarea id="tokenValueText" rows="4" readonly></textarea>
             <div class="form-actions">
               <button id="btnCopyTokenValue" type="button" class="primary">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="shareLinkModal" class="modal hidden">
+        <div class="modal-card modal-small">
+          <div class="modal-header">
+            <h3>🔗 Link tải tạm</h3>
+            <button id="btnCloseShareLinkModal" class="action">Đóng</button>
+          </div>
+          <div class="form-grid">
+            <label>Link tải</label>
+            <input id="shareLinkValue" readonly />
+            <div class="inline-tools">
+              <button id="btnCopyShareLink" type="button" class="action">Copy link</button>
+              <button id="btnOpenShareLink" type="button" class="action">Mở link</button>
+            </div>
+            <label>Mã QR</label>
+            <div class="share-qr-wrap">
+              <img id="shareQrImage" alt="share qr" />
             </div>
           </div>
         </div>

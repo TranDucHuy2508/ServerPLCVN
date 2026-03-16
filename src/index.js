@@ -548,6 +548,21 @@ async function ensureDatabaseObjects() {
       ALTER TABLE dbo.Users ADD AvatarUrl NVARCHAR(500) NULL;
     END
 
+    IF COL_LENGTH('dbo.Users', 'AvatarPosX') IS NULL
+    BEGIN
+      ALTER TABLE dbo.Users ADD AvatarPosX INT NOT NULL CONSTRAINT DF_Users_AvatarPosX DEFAULT 50;
+    END
+
+    IF COL_LENGTH('dbo.Users', 'AvatarPosY') IS NULL
+    BEGIN
+      ALTER TABLE dbo.Users ADD AvatarPosY INT NOT NULL CONSTRAINT DF_Users_AvatarPosY DEFAULT 50;
+    END
+
+    IF COL_LENGTH('dbo.Users', 'AvatarZoom') IS NULL
+    BEGIN
+      ALTER TABLE dbo.Users ADD AvatarZoom DECIMAL(4,2) NOT NULL CONSTRAINT DF_Users_AvatarZoom DEFAULT 1.35;
+    END
+
     IF OBJECT_ID('dbo.Roles', 'U') IS NOT NULL
     BEGIN
       UPDATE dbo.Roles SET RoleName = N'Quản trị' WHERE RoleCode = N'ADMIN' AND (RoleName IS NULL OR RoleName <> N'Quản trị');
@@ -696,6 +711,47 @@ async function ensureDatabaseObjects() {
         ChangedAt DATETIME2(0) NOT NULL CONSTRAINT DF_PermissionAuditLogs_ChangedAt DEFAULT SYSUTCDATETIME()
       );
       CREATE INDEX IX_PermissionAuditLogs_TargetUser_ChangedAt ON dbo.PermissionAuditLogs(TargetUserId, ChangedAt);
+    END
+
+    IF OBJECT_ID('dbo.DownloadShareLinks', 'U') IS NULL
+    BEGIN
+      CREATE TABLE dbo.DownloadShareLinks (
+        ShareId BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        TokenHash NVARCHAR(64) NOT NULL UNIQUE,
+        TokenHint NVARCHAR(16) NULL,
+        SoftwareId NVARCHAR(100) NOT NULL,
+        FilePath NVARCHAR(500) NOT NULL,
+        FileName NVARCHAR(260) NOT NULL,
+        MaxDownloads INT NOT NULL CONSTRAINT DF_DownloadShareLinks_MaxDownloads DEFAULT 1,
+        UsedCount INT NOT NULL CONSTRAINT DF_DownloadShareLinks_UsedCount DEFAULT 0,
+        ExpiresAt DATETIME2(0) NOT NULL,
+        IsRevoked BIT NOT NULL CONSTRAINT DF_DownloadShareLinks_IsRevoked DEFAULT 0,
+        RevokedAt DATETIME2(0) NULL,
+        RevokedReason NVARCHAR(300) NULL,
+        CreatedByUserId INT NULL,
+        CreatedByName NVARCHAR(100) NULL,
+        Note NVARCHAR(300) NULL,
+        LastUsedAt DATETIME2(0) NULL,
+        CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_DownloadShareLinks_CreatedAt DEFAULT SYSUTCDATETIME()
+      );
+      CREATE INDEX IX_DownloadShareLinks_ExpiresAt ON dbo.DownloadShareLinks(ExpiresAt);
+      CREATE INDEX IX_DownloadShareLinks_SoftwareId ON dbo.DownloadShareLinks(SoftwareId);
+    END
+
+    IF OBJECT_ID('dbo.DownloadShareLinkEvents', 'U') IS NULL
+    BEGIN
+      CREATE TABLE dbo.DownloadShareLinkEvents (
+        EventId BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+        ShareId BIGINT NULL,
+        TokenHash NVARCHAR(64) NULL,
+        SoftwareId NVARCHAR(100) NULL,
+        FileName NVARCHAR(260) NULL,
+        IsAllowed BIT NOT NULL,
+        Reason NVARCHAR(300) NULL,
+        ClientIp NVARCHAR(64) NULL,
+        CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_DownloadShareLinkEvents_CreatedAt DEFAULT SYSUTCDATETIME()
+      );
+      CREATE INDEX IX_DownloadShareLinkEvents_ShareId_CreatedAt ON dbo.DownloadShareLinkEvents(ShareId, CreatedAt DESC);
     END
   `);
 }
@@ -1130,6 +1186,238 @@ async function evaluateDownloadAccess(software, user, clientIp, fileNameForLog =
   return { ok: true };
 }
 
+function sha256Hex(input) {
+  return crypto.createHash('sha256').update(String(input || ''), 'utf8').digest('hex');
+}
+
+function buildShareToken() {
+  return crypto.randomBytes(24).toString('hex');
+}
+
+function getSoftwareById(softwareId) {
+  const list = readJsonArray(DATA_FILE);
+  return list.find((s) => String(s.id || '').trim() === String(softwareId || '').trim()) || null;
+}
+
+function resolveSoftwareLocalFile(software) {
+  if (!software) {
+    throw new Error('software not found');
+  }
+  if (String(software.storage_provider || 'local').toLowerCase() !== 'local') {
+    throw new Error('share link only supports local storage');
+  }
+
+  let relPath = String(software.storage_path || '').trim().replace(/\\/g, '/');
+  const fileName = String(software.file_name || '').trim();
+  if (!relPath) {
+    if (!fileName) {
+      throw new Error('software storage_path/file_name is empty');
+    }
+    relPath = fileName;
+  }
+  if (relPath.toLowerCase().startsWith('installers/')) {
+    relPath = relPath.slice('installers/'.length);
+  }
+  relPath = normalizeRelativePath(relPath);
+  const full = resolveInsideInstallers(relPath).fullPath;
+  if (fs.existsSync(full) && fs.statSync(full).isDirectory()) {
+    if (!fileName) {
+      throw new Error('storage_path is folder but file_name is empty');
+    }
+    relPath = normalizeRelativePath(`${relPath}/${fileName}`);
+  } else if (!path.extname(relPath) && fileName) {
+    relPath = normalizeRelativePath(`${relPath}/${fileName}`);
+  }
+  const fullPath = resolveInsideInstallers(relPath).fullPath;
+  return {
+    filePath: relPath,
+    fileName: path.basename(relPath),
+    fullPath
+  };
+}
+
+async function createDownloadShareLink({
+  softwareId,
+  expiresMinutes = 120,
+  maxDownloads = 1,
+  note = '',
+  createdByUserId = null,
+  createdByName = 'admin'
+}) {
+  const software = getSoftwareById(softwareId);
+  if (!software) {
+    throw new Error('software not found');
+  }
+
+  const localFile = resolveSoftwareLocalFile(software);
+  if (!fs.existsSync(localFile.fullPath)) {
+    throw new Error(`file not found on server: ${localFile.filePath}`);
+  }
+
+  const ttl = Math.max(1, Math.min(60 * 24 * 30, toInt(expiresMinutes, 120)));
+  const max = Math.max(1, Math.min(1000, toInt(maxDownloads, 1)));
+  const token = buildShareToken();
+  const tokenHash = sha256Hex(token);
+  const tokenHint = token.slice(0, 12);
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('tokenHash', sql.NVarChar(64), tokenHash)
+    .input('tokenHint', sql.NVarChar(16), tokenHint)
+    .input('softwareId', sql.NVarChar(100), String(software.id))
+    .input('filePath', sql.NVarChar(500), localFile.filePath)
+    .input('fileName', sql.NVarChar(260), localFile.fileName)
+    .input('maxDownloads', sql.Int, max)
+    .input('expiresMinutes', sql.Int, ttl)
+    .input('createdByUserId', sql.Int, createdByUserId || null)
+    .input('createdByName', sql.NVarChar(100), createdByName || 'admin')
+    .input('note', sql.NVarChar(300), String(note || '').trim() || null)
+    .query(`
+      INSERT INTO DownloadShareLinks
+      (
+        TokenHash, TokenHint, SoftwareId, FilePath, FileName,
+        MaxDownloads, UsedCount, ExpiresAt, IsRevoked,
+        CreatedByUserId, CreatedByName, Note
+      )
+      OUTPUT INSERTED.ShareId, INSERTED.SoftwareId, INSERTED.FilePath, INSERTED.FileName,
+             INSERTED.MaxDownloads, INSERTED.UsedCount, INSERTED.ExpiresAt,
+             INSERTED.IsRevoked, INSERTED.CreatedByUserId, INSERTED.CreatedByName,
+             INSERTED.Note, INSERTED.CreatedAt, INSERTED.TokenHint
+      VALUES
+      (
+        @tokenHash, @tokenHint, @softwareId, @filePath, @fileName,
+        @maxDownloads, 0, DATEADD(MINUTE, @expiresMinutes, SYSUTCDATETIME()), 0,
+        @createdByUserId, @createdByName, @note
+      )
+    `);
+
+  const row = result.recordset[0] || {};
+  return { ...row, token };
+}
+
+async function listDownloadShareLinks({ status = 'active', top = 200 } = {}) {
+  const pool = await getPool();
+  const topN = Math.max(1, Math.min(1000, toInt(top, 200)));
+  const normalized = String(status || 'active').trim().toLowerCase();
+  let where = '';
+  if (normalized === 'active') {
+    where = `WHERE IsRevoked = 0 AND ExpiresAt > SYSUTCDATETIME() AND UsedCount < MaxDownloads`;
+  } else if (normalized === 'expired') {
+    where = `WHERE IsRevoked = 0 AND (ExpiresAt <= SYSUTCDATETIME() OR UsedCount >= MaxDownloads)`;
+  } else if (normalized === 'revoked') {
+    where = `WHERE IsRevoked = 1`;
+  }
+  const result = await pool.request()
+    .input('topN', sql.Int, topN)
+    .query(`
+      SELECT TOP (@topN)
+        ShareId, TokenHint, SoftwareId, FilePath, FileName, MaxDownloads, UsedCount,
+        ExpiresAt, IsRevoked, RevokedAt, RevokedReason,
+        CreatedByUserId, CreatedByName, Note, LastUsedAt, CreatedAt,
+        DATEDIFF(SECOND, SYSUTCDATETIME(), ExpiresAt) AS RemainingSeconds
+      FROM DownloadShareLinks
+      ${where}
+      ORDER BY ShareId DESC
+    `);
+  return result.recordset;
+}
+
+async function revokeDownloadShareLink(shareId, reason = 'revoked-by-admin') {
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('shareId', sql.BigInt, shareId)
+    .input('reason', sql.NVarChar(300), String(reason || '').trim() || 'revoked-by-admin')
+    .query(`
+      UPDATE DownloadShareLinks
+      SET IsRevoked = 1,
+          RevokedAt = SYSUTCDATETIME(),
+          RevokedReason = @reason
+      WHERE ShareId = @shareId
+        AND IsRevoked = 0
+    `);
+  return Number(result.rowsAffected[0] || 0) > 0;
+}
+
+async function logShareLinkEvent({
+  shareId = null,
+  tokenHash = null,
+  softwareId = null,
+  fileName = null,
+  isAllowed = false,
+  reason = null,
+  clientIp = null
+}) {
+  const pool = await getPool();
+  await pool.request()
+    .input('shareId', sql.BigInt, shareId || null)
+    .input('tokenHash', sql.NVarChar(64), tokenHash || null)
+    .input('softwareId', sql.NVarChar(100), softwareId || null)
+    .input('fileName', sql.NVarChar(260), fileName || null)
+    .input('isAllowed', sql.Bit, isAllowed ? 1 : 0)
+    .input('reason', sql.NVarChar(300), reason || null)
+    .input('clientIp', sql.NVarChar(64), clientIp || null)
+    .query(`
+      INSERT INTO DownloadShareLinkEvents(ShareId, TokenHash, SoftwareId, FileName, IsAllowed, Reason, ClientIp)
+      VALUES(@shareId, @tokenHash, @softwareId, @fileName, @isAllowed, @reason, @clientIp)
+    `);
+}
+
+async function resolveShareDownloadByToken(rawToken, clientIp = '') {
+  const token = String(rawToken || '').trim();
+  if (!token) {
+    return { ok: false, status: 400, error: 'token is required' };
+  }
+  const tokenHash = sha256Hex(token);
+  const pool = await getPool();
+  const result = await pool.request()
+    .input('tokenHash', sql.NVarChar(64), tokenHash)
+    .query(`
+      SELECT TOP 1 *
+      FROM DownloadShareLinks
+      WHERE TokenHash = @tokenHash
+    `);
+  const share = result.recordset[0];
+  if (!share) {
+    await logShareLinkEvent({ tokenHash, isAllowed: false, reason: 'token not found', clientIp });
+    return { ok: false, status: 404, error: 'share link not found' };
+  }
+  if (share.IsRevoked) {
+    await logShareLinkEvent({ shareId: share.ShareId, tokenHash, softwareId: share.SoftwareId, fileName: share.FileName, isAllowed: false, reason: 'share revoked', clientIp });
+    return { ok: false, status: 403, error: 'share link revoked' };
+  }
+  if (new Date(share.ExpiresAt).getTime() <= Date.now()) {
+    await logShareLinkEvent({ shareId: share.ShareId, tokenHash, softwareId: share.SoftwareId, fileName: share.FileName, isAllowed: false, reason: 'share expired', clientIp });
+    return { ok: false, status: 410, error: 'share link expired' };
+  }
+  if (Number(share.UsedCount || 0) >= Number(share.MaxDownloads || 0)) {
+    await logShareLinkEvent({ shareId: share.ShareId, tokenHash, softwareId: share.SoftwareId, fileName: share.FileName, isAllowed: false, reason: 'share max downloads reached', clientIp });
+    return { ok: false, status: 410, error: 'share link max downloads reached' };
+  }
+
+  const relPath = normalizeRelativePath(String(share.FilePath || '').trim());
+  const fullPath = resolveInsideInstallers(relPath).fullPath;
+  if (!fs.existsSync(fullPath)) {
+    await logShareLinkEvent({ shareId: share.ShareId, tokenHash, softwareId: share.SoftwareId, fileName: share.FileName, isAllowed: false, reason: 'file not found', clientIp });
+    return { ok: false, status: 404, error: 'file not found on server' };
+  }
+
+  await pool.request()
+    .input('shareId', sql.BigInt, share.ShareId)
+    .query(`
+      UPDATE DownloadShareLinks
+      SET UsedCount = UsedCount + 1,
+          LastUsedAt = SYSUTCDATETIME()
+      WHERE ShareId = @shareId
+    `);
+  await logShareLinkEvent({ shareId: share.ShareId, tokenHash, softwareId: share.SoftwareId, fileName: share.FileName, isAllowed: true, reason: 'allowed', clientIp });
+  return {
+    ok: true,
+    shareId: share.ShareId,
+    softwareId: String(share.SoftwareId || ''),
+    fileName: String(share.FileName || path.basename(relPath)),
+    fullPath
+  };
+}
+
 async function listRoles() {
   const pool = await getPool();
   const result = await pool.request().query('SELECT RoleId, RoleCode, RoleName FROM Roles ORDER BY RoleCode');
@@ -1139,7 +1427,7 @@ async function listRoles() {
 async function listUsers() {
   const pool = await getPool();
   const result = await pool.request().query(`
-    SELECT u.UserId, u.Username, u.FullName, u.AvatarUrl, u.IsActive, u.LastLoginAt,
+    SELECT u.UserId, u.Username, u.FullName, u.AvatarUrl, u.AvatarPosX, u.AvatarPosY, u.AvatarZoom, u.IsActive, u.LastLoginAt,
            r.RoleCode, r.RoleName,
            ISNULL(dep.DepartmentCount, 0) AS DepartmentCount
     FROM Users u
@@ -1154,7 +1442,7 @@ async function listUsers() {
   return result.recordset;
 }
 
-async function createUser({ username, password, fullName, avatarUrl, roleCode, isActive }) {
+async function createUser({ username, password, fullName, avatarUrl, avatarPosX, avatarPosY, avatarZoom, roleCode, isActive }) {
   const pool = await getPool();
 
   const roleResult = await pool.request()
@@ -1172,15 +1460,18 @@ async function createUser({ username, password, fullName, avatarUrl, roleCode, i
     .input('passwordHash', sql.NVarChar(255), hash)
     .input('fullName', sql.NVarChar(150), fullName || null)
     .input('avatarUrl', sql.NVarChar(500), avatarUrl || null)
+    .input('avatarPosX', sql.Int, Number.isFinite(Number(avatarPosX)) ? Number(avatarPosX) : 50)
+    .input('avatarPosY', sql.Int, Number.isFinite(Number(avatarPosY)) ? Number(avatarPosY) : 50)
+    .input('avatarZoom', sql.Decimal(4, 2), Number.isFinite(Number(avatarZoom)) ? Number(avatarZoom) : 1.35)
     .input('roleId', sql.Int, role.RoleId)
     .input('isActive', sql.Bit, isActive ? 1 : 0)
     .query(`
-      INSERT INTO Users(Username, PasswordHash, FullName, AvatarUrl, RoleId, IsActive)
-      VALUES(@username, @passwordHash, @fullName, @avatarUrl, @roleId, @isActive)
+      INSERT INTO Users(Username, PasswordHash, FullName, AvatarUrl, AvatarPosX, AvatarPosY, AvatarZoom, RoleId, IsActive)
+      VALUES(@username, @passwordHash, @fullName, @avatarUrl, @avatarPosX, @avatarPosY, @avatarZoom, @roleId, @isActive)
     `);
 }
 
-async function updateUser(userId, { fullName, avatarUrl, roleCode, isActive, password }) {
+async function updateUser(userId, { fullName, avatarUrl, avatarPosX, avatarPosY, avatarZoom, roleCode, isActive, password }) {
   const pool = await getPool();
 
   const roleResult = await pool.request()
@@ -1196,12 +1487,18 @@ async function updateUser(userId, { fullName, avatarUrl, roleCode, isActive, pas
     .input('userId', sql.Int, userId)
     .input('fullName', sql.NVarChar(150), fullName || null)
     .input('avatarUrl', sql.NVarChar(500), avatarUrl || null)
+    .input('avatarPosX', sql.Int, Number.isFinite(Number(avatarPosX)) ? Number(avatarPosX) : 50)
+    .input('avatarPosY', sql.Int, Number.isFinite(Number(avatarPosY)) ? Number(avatarPosY) : 50)
+    .input('avatarZoom', sql.Decimal(4, 2), Number.isFinite(Number(avatarZoom)) ? Number(avatarZoom) : 1.35)
     .input('roleId', sql.Int, role.RoleId)
     .input('isActive', sql.Bit, isActive ? 1 : 0)
     .query(`
       UPDATE Users
       SET FullName = @fullName,
           AvatarUrl = @avatarUrl,
+          AvatarPosX = @avatarPosX,
+          AvatarPosY = @avatarPosY,
+          AvatarZoom = @avatarZoom,
           RoleId = @roleId,
           IsActive = @isActive
       WHERE UserId = @userId
@@ -1601,6 +1898,10 @@ registerUserAdminRoutes(app, {
   toInt,
   getPool,
   sql,
+  getBaseUrl,
+  createDownloadShareLink,
+  listDownloadShareLinks,
+  revokeDownloadShareLink,
   authenticateToken,
   authService
 });
@@ -1829,6 +2130,21 @@ app.get('/api/admin/stats', async (_req, res) => {
       maintenance_windows_active: Number(windows.ActiveWindows || 0),
       limit_alerts_total: Number(limitAlerts.length || 0)
     });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get('/share/download/:token', downloadRateLimit, async (req, res) => {
+  const clientIp = getClientIp(req);
+  try {
+    const token = String(req.params.token || '').trim();
+    const resolved = await resolveShareDownloadByToken(token, clientIp);
+    if (!resolved.ok) {
+      res.status(resolved.status || 400).json({ error: resolved.error || 'share download denied' });
+      return;
+    }
+    res.download(resolved.fullPath, resolved.fileName);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

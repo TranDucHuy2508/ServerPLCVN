@@ -101,6 +101,9 @@ function registerAuthRoutes(app, deps) {
           username: user.Username,
           fullName: user.FullName,
           avatarUrl: user.AvatarUrl || '',
+          avatarPosX: Number(user.AvatarPosX ?? 50),
+          avatarPosY: Number(user.AvatarPosY ?? 50),
+          avatarZoom: Number(user.AvatarZoom ?? 1.35),
           role: user.RoleCode,
           roleName: user.RoleName
         }
@@ -210,6 +213,9 @@ function registerAuthRoutes(app, deps) {
         username: dbUser?.Username || req.auth.username,
         fullName: dbUser?.FullName || null,
         avatarUrl: dbUser?.AvatarUrl || '',
+        avatarPosX: Number(dbUser?.AvatarPosX ?? 50),
+        avatarPosY: Number(dbUser?.AvatarPosY ?? 50),
+        avatarZoom: Number(dbUser?.AvatarZoom ?? 1.35),
         role: dbUser?.RoleCode || req.auth.role,
         roleName: dbUser?.RoleName || req.auth.role,
         sessionId: req.auth.sid || null

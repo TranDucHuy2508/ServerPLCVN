@@ -301,18 +301,25 @@ body.sidebar-collapsed .app-shell {
 }
 
 .current-user-avatar {
-  width: 28px;
-  height: 28px;
+  width: 36px;
+  height: 36px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #1a3c5c;
   background: linear-gradient(180deg, #eaf5ff, #d6eaff);
   border: 1px solid #bfd8ee;
-  flex: 0 0 28px;
+  flex: 0 0 36px;
+}
+
+.current-user-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 999px;
 }
 
 .current-user-meta {
@@ -992,6 +999,93 @@ textarea {
   gap: 6px;
 }
 
+.user-avatar-editor {
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: start;
+}
+
+.user-avatar-frame {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 1px solid #c5dbed;
+  background: linear-gradient(180deg, #eef6ff, #dcecff);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.user-avatar-editor .user-avatar-preview {
+  object-fit: cover;
+  padding: 0;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+  transform: translate(
+      calc(-50% + var(--avatar-offset-x, 0px)),
+      calc(-50% + var(--avatar-offset-y, 0px))
+    )
+    scale(var(--avatar-preview-scale, 1.35));
+  transform-origin: center center;
+}
+
+.user-avatar-editor .user-avatar-preview.dragging {
+  cursor: grabbing;
+}
+
+.avatar-frame-controls {
+  display: grid;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.avatar-frame-controls label {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.avatar-drag-hint {
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.user-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.user-avatar-mini {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #c9dced;
+  background: linear-gradient(180deg, #f0f7ff, #dcecff);
+  color: #0f3a67;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex: 0 0 36px;
+}
+
+.user-avatar-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .form-actions {
   display: flex;
   align-items: center;
@@ -1033,6 +1127,23 @@ textarea {
   border-radius: 999px;
   background: linear-gradient(90deg, #1d90cc, #28b89a);
   transition: width 0.2s ease;
+}
+
+.share-qr-wrap {
+  border: 1px solid #d4e5f4;
+  border-radius: 12px;
+  background: #f9fcff;
+  padding: 10px;
+  display: flex;
+  justify-content: center;
+}
+
+.share-qr-wrap img {
+  width: 220px;
+  height: 220px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #fff;
 }
 
 button.primary,

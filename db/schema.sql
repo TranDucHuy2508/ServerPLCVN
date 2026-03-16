@@ -45,6 +45,9 @@ CREATE TABLE dbo.Users (
   PasswordHash NVARCHAR(255) NOT NULL,
   FullName NVARCHAR(150) NULL,
   AvatarUrl NVARCHAR(500) NULL,
+  AvatarPosX INT NOT NULL CONSTRAINT DF_Users_AvatarPosX DEFAULT 50,
+  AvatarPosY INT NOT NULL CONSTRAINT DF_Users_AvatarPosY DEFAULT 50,
+  AvatarZoom DECIMAL(4,2) NOT NULL CONSTRAINT DF_Users_AvatarZoom DEFAULT 1.35,
   RoleId INT NOT NULL,
   IsActive BIT NOT NULL CONSTRAINT DF_Users_IsActive DEFAULT 1,
   CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_Users_CreatedAt DEFAULT SYSUTCDATETIME(),
@@ -208,6 +211,40 @@ CREATE TABLE dbo.PermissionAuditLogs (
 );
 GO
 
+CREATE TABLE dbo.DownloadShareLinks (
+  ShareId BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  TokenHash NVARCHAR(64) NOT NULL UNIQUE,
+  TokenHint NVARCHAR(16) NULL,
+  SoftwareId NVARCHAR(100) NOT NULL,
+  FilePath NVARCHAR(500) NOT NULL,
+  FileName NVARCHAR(260) NOT NULL,
+  MaxDownloads INT NOT NULL CONSTRAINT DF_DownloadShareLinks_MaxDownloads DEFAULT 1,
+  UsedCount INT NOT NULL CONSTRAINT DF_DownloadShareLinks_UsedCount DEFAULT 0,
+  ExpiresAt DATETIME2(0) NOT NULL,
+  IsRevoked BIT NOT NULL CONSTRAINT DF_DownloadShareLinks_IsRevoked DEFAULT 0,
+  RevokedAt DATETIME2(0) NULL,
+  RevokedReason NVARCHAR(300) NULL,
+  CreatedByUserId INT NULL,
+  CreatedByName NVARCHAR(100) NULL,
+  Note NVARCHAR(300) NULL,
+  LastUsedAt DATETIME2(0) NULL,
+  CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_DownloadShareLinks_CreatedAt DEFAULT SYSUTCDATETIME()
+);
+GO
+
+CREATE TABLE dbo.DownloadShareLinkEvents (
+  EventId BIGINT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  ShareId BIGINT NULL,
+  TokenHash NVARCHAR(64) NULL,
+  SoftwareId NVARCHAR(100) NULL,
+  FileName NVARCHAR(260) NULL,
+  IsAllowed BIT NOT NULL,
+  Reason NVARCHAR(300) NULL,
+  ClientIp NVARCHAR(64) NULL,
+  CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_DownloadShareLinkEvents_CreatedAt DEFAULT SYSUTCDATETIME()
+);
+GO
+
 CREATE INDEX IX_Users_RoleId ON dbo.Users(RoleId);
 CREATE INDEX IX_UserSoftwarePermissions_SoftwareId ON dbo.UserSoftwarePermissions(SoftwareId);
 CREATE INDEX IX_DownloadEvents_SoftwareId_CreatedAt ON dbo.DownloadEvents(SoftwareId, CreatedAt);
@@ -221,6 +258,9 @@ CREATE INDEX IX_UserSessions_AccessJti ON dbo.UserSessions(AccessJti);
 CREATE INDEX IX_UserSessions_RefreshExpiresAt ON dbo.UserSessions(RefreshExpiresAt);
 CREATE INDEX IX_TokenDenyList_ExpiresAt ON dbo.TokenDenyList(ExpiresAt);
 CREATE INDEX IX_PermissionAuditLogs_TargetUser_ChangedAt ON dbo.PermissionAuditLogs(TargetUserId, ChangedAt);
+CREATE INDEX IX_DownloadShareLinks_ExpiresAt ON dbo.DownloadShareLinks(ExpiresAt);
+CREATE INDEX IX_DownloadShareLinks_SoftwareId ON dbo.DownloadShareLinks(SoftwareId);
+CREATE INDEX IX_DownloadShareLinkEvents_ShareId_CreatedAt ON dbo.DownloadShareLinkEvents(ShareId, CreatedAt DESC);
 GO
 
 INSERT INTO dbo.Roles (RoleCode, RoleName)

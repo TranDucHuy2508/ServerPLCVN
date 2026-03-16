@@ -22,6 +22,9 @@
   permissionAudits: [],
   limitAlerts: [],
   workflowStatusFilter: 'PENDING',
+  shareLinks: [],
+  shareLinkSecrets: {},
+  shareStatusFilter: 'active',
   currentUser: null,
   softwareMetrics: {},
   softwareSearchText: '',
@@ -41,6 +44,13 @@ const SOFTWARE_CATEGORIES_KEY = 'installer_software_categories';
 const REALTIME_STATS_INTERVAL_MS = 5000;
 let realtimeStatsTimer = null;
 let tokenCountdownTimer = null;
+const avatarDragState = {
+  active: false,
+  startX: 0,
+  startY: 0,
+  startPosX: 50,
+  startPosY: 50
+};
 
 const statusLine = document.getElementById('statusLine');
 const toastContainer = document.getElementById('toastContainer');
@@ -59,6 +69,12 @@ const tokenValueTitle = document.getElementById('tokenValueTitle');
 const tokenValueText = document.getElementById('tokenValueText');
 const btnCopyTokenValue = document.getElementById('btnCopyTokenValue');
 const btnCloseTokenValueModal = document.getElementById('btnCloseTokenValueModal');
+const shareLinkModal = document.getElementById('shareLinkModal');
+const btnCloseShareLinkModal = document.getElementById('btnCloseShareLinkModal');
+const shareLinkValue = document.getElementById('shareLinkValue');
+const shareQrImage = document.getElementById('shareQrImage');
+const btnCopyShareLink = document.getElementById('btnCopyShareLink');
+const btnOpenShareLink = document.getElementById('btnOpenShareLink');
 
 const statsGrid = document.getElementById('statsGrid');
 const softwareCardsWrap = document.getElementById('softwareCardsWrap');
@@ -111,9 +127,23 @@ const btnNewUser = document.getElementById('btnNewUser');
 const btnDeleteUser = document.getElementById('btnDeleteUser');
 const usersSearchInput = document.getElementById('usersSearchInput');
 const usersStatusFilter = document.getElementById('usersStatusFilter');
+const userAvatarPreview = document.getElementById('userAvatarPreview');
+const userAvatarUrlInput = document.getElementById('userAvatarUrl');
+const userAvatarFileInput = document.getElementById('userAvatarFile');
+const userAvatarPosXInput = document.getElementById('userAvatarPosX');
+const userAvatarPosYInput = document.getElementById('userAvatarPosY');
+const userAvatarZoomInput = document.getElementById('userAvatarZoom');
+const btnResetAvatarPosition = document.getElementById('btnResetAvatarPosition');
+const btnAvatarZoomOut = document.getElementById('btnAvatarZoomOut');
+const btnAvatarZoomIn = document.getElementById('btnAvatarZoomIn');
 const btnSavePermissions = document.getElementById('btnSavePermissions');
 const workflowStatusFilter = document.getElementById('workflowStatusFilter');
 const btnReloadWorkflow = document.getElementById('btnReloadWorkflow');
+const shareLinkForm = document.getElementById('shareLinkForm');
+const shareStatusFilter = document.getElementById('shareStatusFilter');
+const btnReloadShareLinks = document.getElementById('btnReloadShareLinks');
+const shareSoftwareId = document.getElementById('shareSoftwareId');
+const shareLinksBox = document.getElementById('shareLinksBox');
 const maintenanceForm = document.getElementById('maintenanceForm');
 const departmentForm = document.getElementById('departmentForm');
 const btnSaveDepartmentPolicies = document.getElementById('btnSaveDepartmentPolicies');
@@ -193,14 +223,13 @@ function renderCurrentUser() {
   const fullName = state.currentUser.fullName ? ` (${state.currentUser.fullName})` : '';
   currentUserName.textContent = `${state.currentUser.username || 'admin'}${fullName}`;
   currentUserRole.textContent = state.currentUser.roleName || state.currentUser.role || 'ADMIN';
-  const source = String(state.currentUser.fullName || state.currentUser.username || 'AD').trim();
-  const initials = source
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((x) => x.charAt(0).toUpperCase())
-    .join('');
-  currentUserAvatar.textContent = initials || 'AD';
+  const avatarUrl = resolveUserAvatarUrl(state.currentUser.avatarUrl || state.currentUser.AvatarUrl || '');
+  if (avatarUrl) {
+    const objectPosition = getAvatarPositionStyle(state.currentUser);
+    currentUserAvatar.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="avatar" style="object-position:${escapeHtml(objectPosition)};" />`;
+    return;
+  }
+  currentUserAvatar.textContent = buildUserInitials(state.currentUser);
 }
 
 function setSidebarCollapsed(collapsed) {
@@ -238,6 +267,7 @@ function resolveIconUrl(iconPath) {
   if (/^https?:\/\//i.test(raw)) return raw;
   if (raw.startsWith('/')) return raw;
   if (raw.startsWith('admin-assets/')) return `/${raw}`;
+  if (raw.startsWith('avatars/')) return `/admin-assets/${raw}`;
   if (raw.startsWith('assets/')) {
     return `/shared-assets/${raw.slice('assets/'.length)}`;
   }
@@ -387,6 +417,20 @@ async function uploadIconFile(file) {
   return String(result.icon);
 }
 
+async function uploadUserAvatarFile(file) {
+  const stableFile = await toStableUploadFile(file);
+  const formData = new FormData();
+  formData.append('avatar', stableFile, stableFile.name);
+  const result = await fetchJson('/api/admin/users/avatar-upload', {
+    method: 'POST',
+    body: formData
+  });
+  if (!result?.avatar) {
+    throw new Error('Upload avatar không trả về đường dẫn.');
+  }
+  return String(result.avatar);
+}
+
 function renderIconPreview(previewId, iconValue) {
   const previewEl = document.getElementById(previewId);
   if (!previewEl) return;
@@ -394,10 +438,141 @@ function renderIconPreview(previewId, iconValue) {
   if (!value) {
     previewEl.removeAttribute('src');
     previewEl.style.opacity = '0.45';
+    previewEl.style.setProperty('--avatar-preview-scale', '1.35');
     return;
   }
   previewEl.src = resolveIconUrl(value);
   previewEl.style.opacity = '1';
+}
+
+function applyUserAvatarFrame() {
+  if (!userAvatarPreview) return;
+  const x = clampPercent(userAvatarPosXInput?.value, 50);
+  const y = clampPercent(userAvatarPosYInput?.value, 50);
+  const zoom = clampZoom(userAvatarZoomInput?.value, 1.35);
+  const frame = userAvatarPreview.parentElement?.getBoundingClientRect();
+  const frameW = Number(frame?.width || 96);
+  const frameH = Number(frame?.height || 96);
+  const maxOffsetX = Math.max(18, ((zoom - 1) * frameW) / 2);
+  const maxOffsetY = Math.max(18, ((zoom - 1) * frameH) / 2);
+  const offsetX = ((x - 50) / 50) * maxOffsetX;
+  const offsetY = ((y - 50) / 50) * maxOffsetY;
+  userAvatarPreview.style.setProperty('--avatar-offset-x', `${offsetX.toFixed(2)}px`);
+  userAvatarPreview.style.setProperty('--avatar-offset-y', `${offsetY.toFixed(2)}px`);
+  userAvatarPreview.style.setProperty('--avatar-preview-scale', String(zoom));
+}
+
+function updateAvatarPreviewScale() {
+  if (!userAvatarPreview) return;
+  const w = Number(userAvatarPreview.naturalWidth || 0);
+  const h = Number(userAvatarPreview.naturalHeight || 0);
+  if (!w || !h) {
+    setUserAvatarZoom(1.35);
+    return;
+  }
+  const ratio = w / h;
+  let scale = 1.35;
+  if (ratio > 1.25) scale = 1.18;
+  else if (ratio < 0.85) scale = 1.55;
+  setUserAvatarZoom(scale);
+}
+
+function setUserAvatarPosition(x, y) {
+  const px = clampPercent(x, 50);
+  const py = clampPercent(y, 50);
+  if (userAvatarPosXInput) userAvatarPosXInput.value = String(px);
+  if (userAvatarPosYInput) userAvatarPosYInput.value = String(py);
+  applyUserAvatarFrame();
+}
+
+function clampZoom(value, fallback = 1.35) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0.6, Math.min(2.4, Number(n.toFixed(2))));
+}
+
+function setUserAvatarZoom(zoom) {
+  if (!userAvatarZoomInput) return;
+  userAvatarZoomInput.value = String(clampZoom(zoom, 1.35));
+  applyUserAvatarFrame();
+}
+
+function startAvatarDrag(event) {
+  if (!userAvatarPreview?.src) return;
+  if (event.type === 'mousedown' && event.button !== 0) return;
+  if (typeof event.preventDefault === 'function') event.preventDefault();
+  const point = event.touches?.[0] || event;
+  avatarDragState.active = true;
+  avatarDragState.startX = Number(point.clientX || 0);
+  avatarDragState.startY = Number(point.clientY || 0);
+  avatarDragState.startPosX = clampPercent(userAvatarPosXInput?.value, 50);
+  avatarDragState.startPosY = clampPercent(userAvatarPosYInput?.value, 50);
+  userAvatarPreview.classList.add('dragging');
+}
+
+function moveAvatarDrag(event) {
+  if (!avatarDragState.active || !userAvatarPreview) return;
+  if (typeof event.preventDefault === 'function') event.preventDefault();
+  const point = event.touches?.[0] || event;
+  const dx = Number(point.clientX || 0) - avatarDragState.startX;
+  const dy = Number(point.clientY || 0) - avatarDragState.startY;
+  const frame = userAvatarPreview.parentElement?.getBoundingClientRect();
+  const zoom = clampZoom(userAvatarZoomInput?.value, 1.35);
+  const maxOffsetX = Math.max(18, ((zoom - 1) * Number(frame?.width || 96)) / 2);
+  const maxOffsetY = Math.max(18, ((zoom - 1) * Number(frame?.height || 96)) / 2);
+  const xDeltaPercent = maxOffsetX ? (dx / maxOffsetX) * 50 : 0;
+  const yDeltaPercent = maxOffsetY ? (dy / maxOffsetY) * 50 : 0;
+  setUserAvatarPosition(avatarDragState.startPosX + xDeltaPercent, avatarDragState.startPosY + yDeltaPercent);
+}
+
+function endAvatarDrag() {
+  if (!avatarDragState.active) return;
+  avatarDragState.active = false;
+  userAvatarPreview?.classList.remove('dragging');
+}
+
+function resolveUserAvatarUrl(avatarPath) {
+  const raw = String(avatarPath || '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('data:image/')) return raw;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  if (raw.startsWith('/')) return raw;
+  if (raw.startsWith('admin-assets/')) return `/${raw}`;
+  if (raw.startsWith('avatars/')) return `/admin-assets/${raw}`;
+  return `/admin-assets/${raw.replace(/^\/+/, '')}`;
+}
+
+function buildUserInitials(user) {
+  const source = String(user?.FullName || user?.fullName || user?.Username || user?.username || 'U').trim();
+  const initials = source
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((x) => x.charAt(0).toUpperCase())
+    .join('');
+  return initials || 'U';
+}
+
+function clampPercent(value, fallback = 50) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function getAvatarPositionStyle(user) {
+  const x = clampPercent(user?.AvatarPosX ?? user?.avatarPosX, 50);
+  const y = clampPercent(user?.AvatarPosY ?? user?.avatarPosY, 50);
+  return `${x}% ${y}%`;
+}
+
+function renderAvatarHtml(user, className = 'user-avatar-mini') {
+  const avatarValue = user?.AvatarUrl || user?.avatarUrl || '';
+  const avatarUrl = resolveUserAvatarUrl(avatarValue);
+  if (avatarUrl) {
+    const objectPosition = getAvatarPositionStyle(user);
+    return `<span class="${className}"><img src="${escapeHtml(avatarUrl)}" alt="avatar" style="object-position:${escapeHtml(objectPosition)};" /></span>`;
+  }
+  return `<span class="${className}">${escapeHtml(buildUserInitials(user))}</span>`;
 }
 
 function readImageAsDataUrl(file) {
@@ -1265,9 +1440,15 @@ function renderUsersTable() {
     .map((u) => {
       const selected = Number(u.UserId) === Number(state.selectedUserId) ? 'selected' : '';
       const activeClass = u.IsActive ? 'badge success' : 'badge danger';
+      const avatar = renderAvatarHtml(u);
       return `
         <tr class="${selected}" data-user-id="${u.UserId}">
-          <td>${escapeHtml(u.Username)}</td>
+          <td>
+            <div class="user-name-cell">
+              ${avatar}
+              <span>${escapeHtml(u.Username)}</span>
+            </div>
+          </td>
           <td>${escapeHtml(u.FullName || '-')}</td>
           <td><span class="badge">${escapeHtml(u.RoleCode)}</span></td>
           <td>${u.IsActive ? `<span class="${activeClass}">Active</span>` : `<span class="${activeClass}">Locked</span>`}</td>
@@ -1340,9 +1521,15 @@ function fillUserForm() {
   usernameInput.disabled = Boolean(user);
 
   document.getElementById('userFullName').value = user?.FullName || '';
+  userAvatarUrlInput.value = user?.AvatarUrl || '';
+  if (userAvatarZoomInput) userAvatarZoomInput.value = String(clampZoom(user?.AvatarZoom ?? user?.avatarZoom ?? 1.35, 1.35));
+  setUserAvatarPosition(user?.AvatarPosX ?? user?.avatarPosX ?? 50, user?.AvatarPosY ?? user?.avatarPosY ?? 50);
+  renderIconPreview('userAvatarPreview', user?.AvatarUrl || '');
   document.getElementById('userRole').value = user?.RoleCode || (state.roles[0]?.RoleCode || 'CLIENT');
   document.getElementById('userActive').value = String(Boolean(user?.IsActive ?? true));
   document.getElementById('userPassword').value = '';
+  userAvatarFileInput.value = '';
+  applyUserAvatarFrame();
 
   const canDelete = Boolean(user);
   btnDeleteUser.disabled = !canDelete;
@@ -1486,6 +1673,70 @@ function renderLimitAlerts() {
   limitAlertsBox.innerHTML = `
     <table class="table">
       <thead><tr><th>Mức</th><th>Phần mềm</th><th>Đã dùng</th><th>Giới hạn</th><th>Tỷ lệ</th><th>Thông điệp</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function renderShareSoftwareSelect() {
+  if (!shareSoftwareId) return;
+  if (!state.software.length) {
+    shareSoftwareId.innerHTML = '<option value="">Không có phần mềm</option>';
+    return;
+  }
+  shareSoftwareId.innerHTML = state.software
+    .map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name || item.id)} (${escapeHtml(item.id)})</option>`)
+    .join('');
+}
+
+function openShareLinkModal({ shareUrl = '', qrImageUrl = '' } = {}) {
+  if (!shareLinkModal) return;
+  shareLinkValue.value = String(shareUrl || '');
+  shareQrImage.src = String(qrImageUrl || '');
+  shareLinkModal.classList.remove('hidden');
+}
+
+function closeShareLinkModal() {
+  if (!shareLinkModal) return;
+  shareLinkModal.classList.add('hidden');
+}
+
+function renderShareLinks() {
+  if (!shareLinksBox) return;
+  if (!state.shareLinks.length) {
+    shareLinksBox.innerHTML = renderEmptyState('Chưa có link chia sẻ', 'Tạo link tạm để gửi tải nhanh qua URL/QR.');
+    return;
+  }
+
+  const rows = state.shareLinks.map((row) => {
+    const remaining = Number(row.RemainingSeconds || 0);
+    const status = row.IsRevoked
+      ? 'REVOKED'
+      : (remaining <= 0 || Number(row.UsedCount || 0) >= Number(row.MaxDownloads || 0) ? 'EXPIRED' : 'ACTIVE');
+    return `
+      <tr>
+        <td>${Number(row.ShareId || 0)}</td>
+        <td>${escapeHtml(row.SoftwareId || '-')}</td>
+        <td>${escapeHtml(row.FileName || '-')}</td>
+        <td><span class="badge">${escapeHtml(status)}</span></td>
+        <td>${Number(row.UsedCount || 0)} / ${Number(row.MaxDownloads || 0)}</td>
+        <td>${formatDateTime(row.ExpiresAt)}</td>
+        <td>${escapeHtml(row.TokenHint || '-')}</td>
+        <td>${escapeHtml(row.CreatedByName || '-')}</td>
+        <td>${escapeHtml(row.Note || '-')}</td>
+        <td>
+          <button class="action" data-share-view="${Number(row.ShareId || 0)}">Xem</button>
+          ${status === 'ACTIVE' ? `<button class="action action-danger" data-share-revoke="${Number(row.ShareId || 0)}">Thu hồi</button>` : ''}
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  shareLinksBox.innerHTML = `
+    <table class="table">
+      <thead>
+        <tr><th>ID</th><th>Software</th><th>File</th><th>Trạng thái</th><th>Lượt</th><th>Hết hạn</th><th>Token hint</th><th>Tạo bởi</th><th>Ghi chú</th><th></th></tr>
+      </thead>
       <tbody>${rows}</tbody>
     </table>
   `;
@@ -1661,6 +1912,13 @@ async function loadWorkflowData() {
   ]);
   state.downloadRequests = requests;
   state.limitAlerts = alerts;
+}
+
+async function loadShareLinksData() {
+  const params = new URLSearchParams();
+  params.set('status', state.shareStatusFilter || 'active');
+  params.set('top', '300');
+  state.shareLinks = await fetchJson(`/api/admin/share-links?${params.toString()}`).catch(() => []);
 }
 
 async function loadMaintenanceData() {
@@ -1846,6 +2104,7 @@ async function reloadCoreData() {
   renderFilesSummary();
   renderSoftwareCategoryFilter();
   renderAddSoftwareCategorySelect();
+  renderShareSoftwareSelect();
   renderSoftwareCards();
   renderCategoryList();
   fillSoftwareForm();
@@ -1863,6 +2122,7 @@ async function reloadCoreData() {
 
   await Promise.all([
     loadWorkflowData(),
+    loadShareLinksData(),
     loadMaintenanceData(),
     loadDepartmentData(),
     loadAuditData()
@@ -1877,6 +2137,10 @@ async function reloadCoreData() {
   await loadTokenSessions();
   renderDownloadRequests();
   renderLimitAlerts();
+  if (shareStatusFilter) {
+    shareStatusFilter.value = state.shareStatusFilter || 'active';
+  }
+  renderShareLinks();
   renderMaintenanceWindows();
   renderDepartments();
   renderDepartmentPolicies();
@@ -2250,6 +2514,10 @@ userForm.addEventListener('submit', async (event) => {
     const payload = {
       username: document.getElementById('userUsername').value.trim(),
       fullName: document.getElementById('userFullName').value.trim(),
+      avatarUrl: userAvatarUrlInput.value.trim(),
+      avatarPosX: clampPercent(userAvatarPosXInput?.value, 50),
+      avatarPosY: clampPercent(userAvatarPosYInput?.value, 50),
+      avatarZoom: clampZoom(userAvatarZoomInput?.value, 1.35),
       roleCode: document.getElementById('userRole').value,
       isActive: document.getElementById('userActive').value === 'true',
       password: document.getElementById('userPassword').value
@@ -2285,6 +2553,53 @@ userForm.addEventListener('submit', async (event) => {
     await reloadCoreData();
   } catch (error) {
     setStatus(`Lưu user thất bại: ${error.message}`, true);
+  }
+});
+
+userAvatarUrlInput?.addEventListener('input', (event) => {
+  renderIconPreview('userAvatarPreview', event.target.value || '');
+  updateAvatarPreviewScale();
+});
+
+btnResetAvatarPosition?.addEventListener('click', () => {
+  setUserAvatarPosition(50, 50);
+});
+btnAvatarZoomOut?.addEventListener('click', () => {
+  setUserAvatarZoom(clampZoom(userAvatarZoomInput?.value, 1.35) - 0.1);
+});
+btnAvatarZoomIn?.addEventListener('click', () => {
+  setUserAvatarZoom(clampZoom(userAvatarZoomInput?.value, 1.35) + 0.1);
+});
+
+userAvatarPreview?.addEventListener('mousedown', startAvatarDrag);
+userAvatarPreview?.addEventListener('dragstart', (event) => event.preventDefault());
+userAvatarPreview?.addEventListener('load', updateAvatarPreviewScale);
+userAvatarPreview?.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  const current = clampZoom(userAvatarZoomInput?.value, 1.35);
+  const delta = event.deltaY < 0 ? 0.08 : -0.08;
+  setUserAvatarZoom(current + delta);
+}, { passive: false });
+window.addEventListener('mousemove', moveAvatarDrag);
+window.addEventListener('mouseup', endAvatarDrag);
+userAvatarPreview?.addEventListener('touchstart', startAvatarDrag, { passive: false });
+window.addEventListener('touchmove', moveAvatarDrag, { passive: false });
+window.addEventListener('touchend', endAvatarDrag);
+
+userAvatarFileInput?.addEventListener('change', async (event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    setStatus('Đang tải ảnh đại diện lên server...');
+    const avatarPath = await uploadUserAvatarFile(file);
+    userAvatarUrlInput.value = avatarPath;
+    setUserAvatarPosition(50, 50);
+    renderIconPreview('userAvatarPreview', avatarPath);
+    setStatus('Đã tải ảnh đại diện.', false, true);
+  } catch (error) {
+    setStatus(`Upload avatar thất bại: ${error.message}`, true, true);
+  } finally {
+    event.target.value = '';
   }
 });
 
@@ -2463,6 +2778,97 @@ btnReloadWorkflow.addEventListener('click', async () => {
     setStatus('Đã làm mới workflow.');
   } catch (error) {
     setStatus(`Làm mới workflow thất bại: ${error.message}`, true);
+  }
+});
+
+shareStatusFilter?.addEventListener('change', async (event) => {
+  state.shareStatusFilter = event.target.value || 'active';
+  await loadShareLinksData();
+  renderShareLinks();
+});
+
+btnReloadShareLinks?.addEventListener('click', async () => {
+  try {
+    await loadShareLinksData();
+    renderShareLinks();
+    setStatus('Đã làm mới danh sách link tạm.');
+  } catch (error) {
+    setStatus(`Làm mới link tạm thất bại: ${error.message}`, true);
+  }
+});
+
+shareLinkForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  try {
+    const softwareId = String(shareSoftwareId?.value || '').trim();
+    if (!softwareId) {
+      setStatus('Chọn phần mềm trước khi tạo link tạm.', true, true);
+      return;
+    }
+    const payload = {
+      softwareId,
+      expiresMinutes: Number(document.getElementById('shareExpiresMinutes')?.value || 120),
+      maxDownloads: Number(document.getElementById('shareMaxDownloads')?.value || 1),
+      note: String(document.getElementById('shareNote')?.value || '').trim()
+    };
+    const created = await fetchJson('/api/admin/share-links', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    await loadShareLinksData();
+    renderShareLinks();
+    if (created.shareId) {
+      state.shareLinkSecrets[String(created.shareId)] = {
+        shareUrl: String(created.shareUrl || ''),
+        qrImageUrl: String(created.qrImageUrl || '')
+      };
+    }
+    openShareLinkModal({
+      shareUrl: created.shareUrl || '',
+      qrImageUrl: created.qrImageUrl || ''
+    });
+    setStatus('Đã tạo link tải tạm.', false, true);
+  } catch (error) {
+    setStatus(`Tạo link tạm thất bại: ${error.message}`, true, true);
+  }
+});
+
+shareLinksBox?.addEventListener('click', async (event) => {
+  const viewBtn = event.target.closest('[data-share-view]');
+  if (viewBtn) {
+    const shareId = Number(viewBtn.getAttribute('data-share-view') || 0);
+    const row = state.shareLinks.find((x) => Number(x.ShareId) === shareId);
+    if (!row) return;
+    const secret = state.shareLinkSecrets[String(shareId)] || {};
+    const shareUrl = String(secret.shareUrl || '');
+    const qrImageUrl = String(secret.qrImageUrl || '');
+    openShareLinkModal({
+      shareUrl,
+      qrImageUrl
+    });
+    if (!shareUrl) {
+      setStatus('Vì bảo mật hệ thống chỉ lưu token hash nên không thể xem lại full URL của link cũ. Hãy tạo link mới nếu cần gửi lại.', false, true);
+    }
+    return;
+  }
+
+  const revokeBtn = event.target.closest('[data-share-revoke]');
+  if (!revokeBtn) return;
+  const shareId = Number(revokeBtn.getAttribute('data-share-revoke') || 0);
+  if (!shareId) return;
+  if (!confirm(`Thu hồi link tạm #${shareId}?`)) return;
+  try {
+    await fetchJson(`/api/admin/share-links/${shareId}/revoke`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: 'revoked-from-admin-ui' })
+    });
+    await loadShareLinksData();
+    renderShareLinks();
+    setStatus(`Đã thu hồi link #${shareId}.`, false, true);
+  } catch (error) {
+    setStatus(`Thu hồi link thất bại: ${error.message}`, true, true);
   }
 });
 
@@ -2654,6 +3060,34 @@ btnCopyTokenValue?.addEventListener('click', async () => {
   }
 });
 
+btnCloseShareLinkModal?.addEventListener('click', closeShareLinkModal);
+shareLinkModal?.addEventListener('click', (event) => {
+  if (event.target === shareLinkModal) {
+    closeShareLinkModal();
+  }
+});
+btnCopyShareLink?.addEventListener('click', async () => {
+  const value = String(shareLinkValue?.value || '').trim();
+  if (!value) {
+    setStatus('Không có link đầy đủ để copy. Hãy tạo link mới để lấy URL.', true, true);
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    setStatus('Đã copy link tạm.', false, true);
+  } catch (error) {
+    setStatus(`Copy link thất bại: ${error.message}`, true, true);
+  }
+});
+btnOpenShareLink?.addEventListener('click', () => {
+  const value = String(shareLinkValue?.value || '').trim();
+  if (!value) {
+    setStatus('Không có link để mở.', true, true);
+    return;
+  }
+  window.open(value, '_blank');
+});
+
 btnScan.addEventListener('click', async () => {
   btnScan.disabled = true;
   setStatus('Đang scan thư mục installers...');
@@ -2782,6 +3216,7 @@ categoryModal.addEventListener('click', (event) => {
     initSidebarState();
     renderIconPreview('swIconPreview', '');
     renderIconPreview('addSwIconPreview', '');
+    applyUserAvatarFrame();
     loadCustomCategories();
     const ok = await ensureAuthenticatedAdmin();
     if (!ok) return;
